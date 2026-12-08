@@ -64,7 +64,7 @@ def Calc3DBufferSize(ia, iacr, which_buffer, sza_deg, phi0_deg):
     WANT_PRINTS = False
     # BG: Decide to use my buffer, not dynamic buffer!
     if which_buffer == 0:   along_dim, across_dim =  0,  0 # ( 1, 1) comp-domain  MCIPA 
-    elif which_buffer == 1: along_dim, across_dim =  2,  2 # ( 5, 5) comp-domain  Test Buffer
+    elif which_buffer == 1: along_dim, across_dim =  7,  7 # (15,15) comp-domain  Test Buffer
     elif which_buffer == 2: along_dim, across_dim = 10, 10 # (21,21) comp-domain  ~BBR +  5 pixels-buffer
     elif which_buffer == 3: along_dim, across_dim = 20, 20 # (41,41) comp-domain  ~BBR + 35 pixels-buffer
     elif which_buffer == 4:  # Sun-depenent buffer
@@ -171,6 +171,10 @@ def SetRTM(UVS, ia, iacr, sza, phi0, input_dir='', mc_basename_path='', RTdimens
     Nz = 100 
     wc_value, wcreff_value = 1e-2, 10.0
     h_min, h_max = 2, 6
+
+    if additional_spesifications == 'SINGLE_CLOUD_CYCLIC_TEST_SUN_BUFFER' or additional_spesifications == 'SINGLE_CLOUD_CYCLIC_TEST_FIXED_BUFFER':
+        h_max = 10
+
     heights = np.linspace(0, 10, Nz) # km
     # Make a 2x2 cloud in the center of the domain
     cloud_start_X = Nx//2 #+ Nx//8
@@ -284,19 +288,19 @@ if __name__ == "__main__":
     start_time = datetime.now(timezone.utc) 
     # print("Run started at", start_time.isoformat())
 
-    """ include sun-buffer """
+
 
     ##############################################################################################
     WANT_SUR = True         # zout at SUR or TOA
-    WANT_3D  = False        # MYSTIC or DISORT
+    WANT_3D  = True        # MYSTIC or DISORT
 
     verbose  = False        # Want verbose output from RTM
     want_ps  = False        # Psudospherical solver
         
                             
                              
-    which_buffer = 4
-    # 0: MCIPA   1:Test   2: 21x21   3: 41x41   4: sun-dependent buffer
+    which_buffer = 1
+    # 0: MCIPA   1:15x15   2: 21x21   3: 41x41   4: sun-dependent buffer
     ################################################################################################
     
 
@@ -307,6 +311,11 @@ if __name__ == "__main__":
     additional_spesifications = 'SINGLE_CLOUD' 
     sza = 60
     phi0 = 210
+
+
+
+    # additional_spesifications = 'SINGLE_CLOUD_CYCLIC_TEST_SUN_BUFFER'
+    additional_spesifications = 'SINGLE_CLOUD_CYCLIC_TEST_FIXED_BUFFER'
 
 
 

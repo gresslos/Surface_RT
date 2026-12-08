@@ -14,7 +14,7 @@ from matplotlib.patches import Patch
 import Read_RTM as ReadEC
 import Find_Overpass_Info as Find_Overpass_Info
 
-FONTSIZE=15
+FONTSIZE=16
 INFOSIZE=13
 FIGSIZE=(8,8)
 cmap = plt.get_cmap('viridis') 
@@ -45,7 +45,7 @@ def get_solver_info(filename):
     if "DISORT" in filename:
         # solver = "DISORT (1D RTM)"
         solver = "1D RTM"
-        return solver, "red", "^"
+        return solver, "red", "o"
     
     if "MYSTIC" in filename:
         solver = "MYSTIC (3D RTM)"
@@ -59,45 +59,37 @@ def get_solver_info(filename):
 
 def calculate_statistics(x, y):
     difference = y - x
-    slope, intercept = np.polyfit(x, y, 1)
+
+    x_no_nan = x[~np.isnan(x) & ~np.isnan(y)]
+    y_no_nan = y[~np.isnan(x) & ~np.isnan(y)]
+    slope, intercept = np.polyfit(x_no_nan, y_no_nan, 1)
 
     return {
-        "bias": np.mean(difference),
-        "std": np.std(difference),
-        "mae": np.mean(np.abs(difference)),
-        "rel_bias": np.mean(difference / x) * 100,
-        "rmse": np.sqrt(np.mean(difference**2)),
+        "bias": np.nanmean(difference),
+        "std": np.nanstd(difference),
+        "mae": np.nanmean(np.abs(difference)),
+        "rel_bias": np.nanmean(difference / x) * 100,
+        "rmse": np.sqrt(np.nanmean(difference**2)),
 
         "diff": difference,
         "absolute_diff": np.abs(difference),
         "relative_diff": difference / x * 100,
 
-        "n": len(x),
+        # "n": len(x),
+        "n": np.sum(~np.isnan(x) & ~np.isnan(y)),
         "slope": slope,
         "intercept": intercept,
     }
 
 def filter_out_nans_zeros(x, y, z=False):
-    print("Before filtering: len x = {}".format(len(x)))
-    mask = (x != 0) & (y != 0) & (~np.isnan(x)) & (~np.isnan(y))
-    if z is not False:
-        mask &= (z != 0) & (~np.isnan(z))
-    x_filtered = x[mask]
-    y_filtered = y[mask]
-    print("After filtering:  len x = {}\n".format(len(x_filtered)))   
-    if z is not False:
-        z_filtered = z[mask]
-        return x_filtered, y_filtered, z_filtered
-    return x_filtered, y_filtered
+    x = np.where(x == 0, np.nan, x)
+    y = np.where(y == 0, np.nan, y)
 
-# def filter_out_nans_zeros_3_variables(x, y, z):
-#     print("Before filtering: len x = {}".format(len(x)))
-#     mask = (x != 0) & (y != 0) & (~np.isnan(x)) & (~np.isnan(y)) & (~np.isnan(z))
-#     x_filtered = x[mask]
-#     y_filtered = y[mask]
-#     z_filtered = z[mask]
-#     print("After filtering:  len x = {}\n".format(len(x_filtered)))   
-#     return x_filtered, y_filtered, z_filtered
+    if z is not False:
+        z = np.where(z == 0, np.nan, z)
+        return x, y, z
+
+    return x, y
 
 def style_axes(ax, fig):
     ax.set_facecolor("#f0f0f0")
@@ -154,7 +146,7 @@ def get_quality_status(qs_acmcom_file, qs_bmaflx_file, qs_acmrt_file, qs_all3d_f
 
     return qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D
 
-def apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes):
+def apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR):
     # x: Observed fluxes
     # y: Model fluxes
 
@@ -168,9 +160,11 @@ def apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_flu
         y = np.where(np.isin(qs_ACMRT, (0, 1)), y, np.nan)
         y = np.where(np.isin(qs_ALL3D, (0, 1, 2)), y, np.nan)
 
+
     # ACM-RT and ALL3D QS to ACM-RT fluxes
-    if "ACM-RT" in OBS_fluxes:
-        rte_solver = None
+    if "ACMRT" in OBS_fluxes:
+        # rte_solver = None
+
         x = np.where(np.isin(qs_ACMRT, (0, 1)), x, np.nan)
         x = np.where(np.isin(qs_ALL3D, (0, 1, 2)), x, np.nan)
 
@@ -343,11 +337,11 @@ def write_info_to_file(RTMs_fluxes, property="Distance"):
 
                     print(f"Orbit {OrbitID}, Station {Station} -> 1D TOA: {F_1DTOA}, 3D TOA: {F_3DTOA}, 1D SUR: {F_1DSUR}, 3D SUR: {F_3DSUR}")
 
-                    if not (F_1DTOA > 0 and F_1DSUR > 0 and F_obsTOA > 0 and F_obsSUR > 0):
+                    if not (F_1DTOA > 0 and F_1DSUR > 0 and F_obsTOA > 0 and F_obsSUR > 0 and F_obsTOA < 1e30):
                         F_1DTOA = np.nan
                         F_1DSUR = np.nan
 
-                    if not (F_3DTOA > 0 and F_3DSUR > 0 and F_obsTOA > 0 and F_obsSUR > 0):
+                    if not (F_3DTOA > 0 and F_3DSUR > 0 and F_obsTOA > 0 and F_obsSUR > 0 and F_obsTOA < 1e30):
                         F_3DTOA = np.nan
                         F_3DSUR = np.nan
   
@@ -469,7 +463,7 @@ def write_info_to_file(RTMs_fluxes, property="Distance"):
 
 
 
-def plot_scatter(RTMs_fluxes_list, OBS_fluxes): 
+def plot_scatter(RTMs_fluxes_list, OBS_fluxes, WANT_CLOUD_FREE_VALIDATION = True): 
     fig = plt.figure(figsize=FIGSIZE)
     ax = fig.add_subplot(1,1,1)
     pngfile = 'FIGS/correlation_' + zout[:-1] + '.png'                                                                                                                                                                 
@@ -482,8 +476,8 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
 
     if WANT_ACMRT: 
         pngfile = f'FIGS/correlation_{zout[:-1]}_ACMRT1D.png' 
-        xlabel = 'ACM-RT 1D' 
-        ylabel = 'DISORT'
+        xlabel = 'ACM-RT (1D RTM)' 
+        ylabel = '1D RTM'
 
     # Extract data to plot
     for RTM_fluxes in RTMs_fluxes_list:
@@ -492,11 +486,7 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
 
         # Apply QS
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
-        
-
-        
-
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
 
         if WANT_CMF:
             # Plot all x,y points that has a CMF value in the file Cloudiness-file 
@@ -517,18 +507,45 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
             # Apply across-track limit
             x,y,cmf_values = across_track_limit(x, y, ACROSS_TRACK_LIMIT, z=cmf_values)
             x, y, cmf_values = filter_out_nans_zeros(x, y, z=cmf_values)
-            stats = calculate_statistics(x, y)
 
-            for cmf, x_val, y_val in zip(cmf_values, x, y):
-                if cmf > CMF_clearsky_limit:
-                    scatter1 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='blue', marker=marker, label='Cloud-free')
-                elif cmf < CFM_heavy_clouds_limit:
-                    scatter2 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='red', marker=marker, label='Heavily cloudy')
-                else:
-                    scatter3 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='green', marker=marker, label='Cloudy')
-            pl_list.extend([scatter1, scatter3, scatter2])
+            # Cloud-free validation
+            if WANT_CLOUD_FREE_VALIDATION:
+                title += "\nCloud-Free Evaluation"
+                x_tmp, y_tmp = [], []
+                for cmf, x_val, y_val in zip(cmf_values, x, y):
+                    if cmf > CMF_clearsky_limit:
+                        scatter1 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='blue', marker=marker, label='Cloud-free')
+                        x_tmp.append(x_val)
+                        y_tmp.append(y_val)
+                    # if cmf > CMF_clearsky_limit:
+                    #     # scatter1 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='blue', marker=marker, label='Cloud-free')
+                    #     1
+                    # elif cmf < CFM_heavy_clouds_limit:
+                    #     scatter2 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='red', marker=marker, label='Heavily cloudy')
+                    #     x_tmp.append(x_val)
+                    #     y_tmp.append(y_val)
+                    # else:
+                    #     scatter3 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='green', marker=marker, label='Cloudy')
+                    #     x_tmp.append(x_val)
+                    #     y_tmp.append(y_val)
+                pl_list.extend([scatter1])
+                # pl_list.extend([scatter2, scatter3])
+                x, y = np.array(x_tmp), np.array(y_tmp)
+            
+            else:
+                for cmf, x_val, y_val in zip(cmf_values, x, y):
+                    if cmf > CMF_clearsky_limit:
+                        scatter1 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='blue', marker=marker, label='Cloud-free')
+                    elif cmf < CFM_heavy_clouds_limit:
+                        scatter2 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='red', marker=marker, label='Heavily cloudy')
+                    else:
+                        scatter3 = ax.scatter(x_val, y_val, s=14, alpha=.6, c='green', marker=marker, label='Cloudy')
+                pl_list.extend([scatter1, scatter3, scatter2])  
+
+
 
             pngfile = pngfile[:-4] + '_CMF.png'
+            stats = calculate_statistics(x, y)
 
 
            
@@ -546,6 +563,7 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
                 print(f"len(mask) = {len(mask)} len(x) = {len(x)} len(y) = {len(y)}")
                 x = x[mask]
                 y = y[mask]
+                pngfile = f'FIGS/correlation_{zout[:-1]}_ACMRT1D.png' 
 
             
 
@@ -578,7 +596,8 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
 
         # -------- Ranges for plotting --------
         xy_min = 0 #np.nanmin([x.min(), y.min()])
-        xy_max = np.nanmax([x.max(), y.max()])
+        # xy_max = np.nanmax([x.max(), y.max()])
+        xy_max = max(x[np.isfinite(x)].max(), y[np.isfinite(y)].max())
         pad = 0.10 * (xy_max - xy_min if xy_max > xy_min else 1.0)
         lo, hi = xy_min, xy_max + pad #xy_min - pad, xy_max + pad
 
@@ -594,14 +613,23 @@ def plot_scatter(RTMs_fluxes_list, OBS_fluxes):
         p, = ax.plot(xx, stats['intercept'] + stats['slope'] * xx, lw=1.5, c=color, label=f"{rte_solver}     y = {stats['intercept']:.{n_decimals}f} + {stats['slope']:.{n_decimals}f}x") # WRITE IN FIG-TEXT: Linear Least Squares (fit)") 
         pl_list.append(p)
 
+        if WANT_ACMRT:
+            solver_str = ""
+        elif "ACM-RT" in rte_solver:
+            solver_str = r"$\mathbf{" + rte_solver[:-4] + r"\,\,\, " + rte_solver[-4:] + "}$" + "\n"
+        else:
+            solver_str = r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n"
+
         # ---------- Textbox with stats ---------
         data_str = (
-            r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
-            f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
+            solver_str + 
+            f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + 
+            # f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + 
+            f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
             f"\nN = {stats['n']}"
         )
 
-        y_position = 0.01 if '1D' in rte_solver else 0.15
+        y_position = 0.01 if '1D RTM' == rte_solver else 0.13
         if len(RTMs_fluxes_list) == 1: y_position = 0.01
         fig.text(.99, y_position,          
                 data_str,transform=ax.transAxes, ha='right', va='bottom',fontsize=FONTSIZE*.6, color='k',  #color=color,    #
@@ -721,12 +749,14 @@ def plot_scatter_single_station(RTMs_fluxes, OBS_fluxes, station):
         bias_str = r"$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias) = " if WANT_SUR else r"$\Delta F_{\mathrm{TOA}}^{\uparrow}$ (Bias) = "
         bias_str = "Bias = "
         data_str = (
-            solver_str + "\n"
-            # f"R² = {r2:.2f}                   \n"
-            + f"{bias_str} {stats['bias']:5.1f}" + r" $\pm$ " + f"{stats['std']:6.1f}" + r" W/m$^2$"
-            # f"\nMAE = {stats['mae']:.1f}\n"
-            + f"\nN = {stats['n']}"
+            r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
+            f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + 
+            # f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + 
+            f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
+            f"\nN = {stats['n']}"
         )
+        
+
         fig.text(.99, 0.01 if 'DISORT' in rte_solver else 0.11,          
                 data_str,
                 transform=ax.transAxes, 
@@ -775,7 +805,7 @@ def plot_across_track_BOX(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5, WHIC
     ax = fig.add_subplot(1,1,1)
     pngfile = 'FIGS/Error_vs_Distance' + zout[:-1] + '.png'                                                                                                                                                   
     title =  f'Error vs Across-Track Distance\nSurface SW Flux'
-    xlabel = 'Distance to Satellite Overpass'
+    xlabel = "Off-nadir distance" #'Distance to Satellite Overpass'
     xlabel_specs = r' [km]'
     ylabel_specs =  r' [W/m$^2$]'
     pl_list = []
@@ -790,26 +820,25 @@ def plot_across_track_BOX(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5, WHIC
     # D_list = np.asarray(D_list)
     D_list = np.loadtxt("DATA/Distances.txt", usecols=0)
     
-
-
-
+    # Calculate offset for multiple RTM_fluxes
+    offset_width = 0.17 if len(RTMs_fluxes) == 2 else 0
     
-    for RTM_fluxes in RTMs_fluxes:
+    for rtm_idx, RTM_fluxes in enumerate(RTMs_fluxes):
         rte_solver, color, marker = get_solver_info(RTM_fluxes)
         x = read_flux(OBS_fluxes, REMOVE_STATIONS) # model truth
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
 
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
         x, y = across_track_limit(x, y, ACROSS_TRACK_LIMIT)
         x, y, D_filtered = filter_out_nans_zeros(x, y, D_list)
         stats = calculate_statistics(x, y)
                 
+    
         
-      
-        data            = [stats['diff'],                                       stats['absolute_diff']  , stats['relative_diff']][data_idx]
-        ylabel          = [r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)',    'Absolute Error'        , "Relative Error"      ][data_idx]
-        textboxlabel    = ["Bias",                                              "MAE"                   , "Rel. Bias"           ][data_idx]
-        ylabel_specs    = [ylabel_specs,                                        ylabel_specs            , " [%]"                ][data_idx]
+        data            = [stats['diff'],   stats['absolute_diff']  , stats['relative_diff']][data_idx]
+        ylabel          = ['Bias',          'Absolute Error'        , "Relative Error"      ][data_idx] # r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)'
+        textboxlabel    = ["Bias",          "MAE"                   , "Rel. Bias"           ][data_idx]
+        ylabel_specs    = [ylabel_specs,    ylabel_specs            , " [%]"                ][data_idx]
     
         bins = np.arange(0, ACROSS_TRACK_LIMIT + step_bins, step_bins) #make bins go with steps of 10 from 0 to ACROSS_TRACK_LIMIT
     
@@ -825,7 +854,10 @@ def plot_across_track_BOX(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5, WHIC
             box_data.append(data[mask])
 
         positions = np.arange(len(box_data))
-        # positions = np.arange(len(box_data)) + (-0.18 if 'MYSTIC' in rte_solver else 0.18)
+        # Apply horizontal offset when there are multiple RTM_fluxes
+        if len(RTMs_fluxes) == 2:
+            offset = -offset_width if rtm_idx == 0 else offset_width
+            positions = positions + offset
         
         # Boxplot
         if WHICH_PLOT == 0:     
@@ -938,12 +970,12 @@ def plot_across_track_BOX(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5, WHIC
 
 
 
-def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5): 
+def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5, WANT_TREND=True): 
     fig = plt.figure(figsize=FIGSIZE)
     ax = fig.add_subplot(1,1,1)
     pngfile = 'FIGS/Error_vs_Distance_SCATTER_' + zout[:-1] + '.png'                                                                                                                                                  
     title =  f'Error vs Across-Track Distance\nSurface SW Flux'
-    xlabel = 'Distance to Satellite Overpass'
+    xlabel = "Off-nadir distance" #'Distance to Satellite Overpass'
     xlabel_specs = r' [km]'
     ylabel_specs =  r' [W/m$^2$]'
     pl_list = []
@@ -959,18 +991,17 @@ def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5):
         rte_solver, color, marker = get_solver_info(RTM_fluxes)
         x = read_flux(OBS_fluxes, REMOVE_STATIONS) # model truth
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
         x, y = across_track_limit(x, y, ACROSS_TRACK_LIMIT)
         x, y, D_filtered = filter_out_nans_zeros(x, y, D_list)
         stats = calculate_statistics(x, y)
 
-        data            = [stats['diff'],                                       stats['absolute_diff']  , stats['relative_diff']][data_idx]
-        ylabel          = [r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)',    'Absolute Error'        , "Relative Error"      ][data_idx]
-        textboxlabel    = ["Bias",                                              "MAE"                   , "Rel. Bias"           ][data_idx]
-        ylabel_specs    = [ylabel_specs,                                        ylabel_specs            , " [%]"                ][data_idx]
+        data            = [stats['diff'],   stats['absolute_diff']  , stats['relative_diff']][data_idx]
+        ylabel          = ['Bias',          'Absolute Error'        , "Relative Error"      ][data_idx] # r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)'
+        textboxlabel    = ["Bias",          "MAE"                   , "Rel. Bias"           ][data_idx]
+        ylabel_specs    = [ylabel_specs,    ylabel_specs            , " [%]"                ][data_idx]
 
 
-        WANT_TREND = True
         if WANT_TREND:
             WANT_RMSE = True # else: MAB per distance bin
             if WANT_RMSE:
@@ -1014,7 +1045,7 @@ def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5):
                 label=f"{rte_solver}"
             )
             # Plot error spread as shaded area around the binned data
-            WANT_ERROR_SPREAD = True
+            WANT_ERROR_SPREAD = False
             if WANT_ERROR_SPREAD:
                 data_binned = np.array(data_binned)
                 error_spread = np.array(error_spread)
@@ -1031,7 +1062,12 @@ def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5):
             # Fix data values for calculating textbox value on figure
             if WANT_RMSE: textbox_value = np.sqrt(np.nanmean(data**2))
             else: textbox_value = np.nanmean(np.abs(data))
+
+            ax.set_ylim(bottom=0)
         else:
+            # Use Absolute Error
+            data = stats["absolute_diff"]
+            ylabel = 'Absolute Error'
             p = ax.scatter(D_filtered, data,  lw=1, c=color, alpha=.5, label=f"{rte_solver}") 
             pl_list.append(p)
             textbox_value = np.nanmean(data)
@@ -1039,25 +1075,30 @@ def plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=0, step_bins=5):
 
             WANT_REGRESSION = True
             if WANT_REGRESSION:
-                b, a = np.polyfit(D_filtered, data, 1)
+                valid = np.where(~np.isnan(data))
+                D_polyfit = D_filtered[valid]
+                data_polyfit = data[valid]
+                b, a = np.polyfit(D_polyfit, data_polyfit, 1)
                 # --------- Plot Regression -----------
-                xx = np.linspace(0, np.nanmax(D_filtered), 100)
+                xx = np.linspace(0, np.nanmax(ACROSS_TRACK_LIMIT), 100)
                 p, = ax.plot(xx, a + b * xx, lw=1.5, c=color, label=f"{rte_solver}     y = {a:.1f} + {b:.1f}x") # WRITE IN FIG-TEXT: Linear Least Squares (fit)") 
                 pl_list.append(p)
 
-            # ---------- Textbox with stats ---------
-            data_str = (
-                r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
-                f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
-                f"\nN = {stats['n']}"
-            )
-            
-            y_position = 0.87 if "3D" in rte_solver else 0.73   # 0.01 if '1D' in rte_solver else 0.15
-            if len(RTMs_fluxes) == 1: y_position = 0.87
-            fig.text(.99, y_position,          
-                    data_str,transform=ax.transAxes, ha='right', va='bottom',fontsize=FONTSIZE*.6, color='k',  #color=color,    #
-                    bbox=dict(boxstyle='round,pad=0.3',facecolor='none',edgecolor=color,linewidth=1.5))
-        
+            # # ---------- Textbox with stats ---------
+            # data_str = (
+            #     r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
+            #     f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + 
+            #     # f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + 
+            #     f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
+            #     f"\nN = {stats['n']}"
+            # )
+            # y_position = 0.89
+            # if "3D" in rte_solver and len(RTMs_fluxes) != 1: y_position -= 0.12 
+      
+            # fig.text(.6, y_position ,          
+            #         data_str,transform=ax.transAxes, ha='right', va='bottom',fontsize=FONTSIZE*.6, color='k',  #color=color,    #
+            #         bbox=dict(boxstyle='round,pad=0.3',facecolor='none',edgecolor=color,linewidth=1.5))
+    
 
 
 
@@ -1123,7 +1164,7 @@ def plot_error_vs_latitude_scatter(RTMs_fluxes, OBS_fluxes):
         rte_solver, color, marker = get_solver_info(RTM_fluxes)
         x = read_flux(OBS_fluxes, REMOVE_STATIONS) # model truth
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
         x, y = across_track_limit(x, y, ACROSS_TRACK_LIMIT)
         x, y, lat_filtered = filter_out_nans_zeros(x, y, lat_list)
         stats = calculate_statistics(x, y)
@@ -1135,10 +1176,11 @@ def plot_error_vs_latitude_scatter(RTMs_fluxes, OBS_fluxes):
             # 1: MAB
             # 2: Rel. Bias
         ##########################################
-        data            = [stats['diff'],                                       stats['absolute_diff']  , stats['relative_diff']][data_idx]
-        ylabel          = [r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)',    'Absolute Error'        , "Relative Error"      ][data_idx]
-        textboxlabel    = ["Bias",                                              "MAE"                   , "Rel. Bias"           ][data_idx]
-        ylabel_specs    = [ylabel_specs,                                        ylabel_specs            , " [%]"                ][data_idx]
+        
+        data            = [stats['diff'],   stats['absolute_diff']  , stats['relative_diff']][data_idx]
+        ylabel          = ['Bias',          'Absolute Error'        , "Relative Error"      ][data_idx] # r'$\Delta F_{\mathrm{SUR}}^{\downarrow}$ (Bias)'
+        textboxlabel    = ["Bias",          "MAE"                   , "Rel. Bias"           ][data_idx]
+        ylabel_specs    = [ylabel_specs,    ylabel_specs            , " [%]"                ][data_idx]
 
         p = ax.scatter(lat_filtered, data,  lw=1, c=color, alpha=.5, label=f"{rte_solver}") 
         pl_list.append(p)
@@ -1156,13 +1198,13 @@ def plot_error_vs_latitude_scatter(RTMs_fluxes, OBS_fluxes):
     
 
         # ---------- Textbox with stats ---------
-        solver_str = r"$\mathbf{{DISORT\,\,\, (1D\,\, RTM)}}$" if "1D" in rte_solver else r"$\mathbf{{MYSTIC\,\,\, (3D\,\, RTM)}}$"
-        solver_str = rte_solver
-        data_str = solver_str + "\n"+ ylabel + f" = {np.nanmean(data):.1f}"
-        if data_idx==0: 
-            data_str += r" $\pm$ " + f"{np.nanstd(data):.1f}" 
-        data_str += r" W/m$^2$" if data_idx!=2 else " %"
-        data_str += f"\nN = {len(data)}"
+        data_str = (
+            r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
+            f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + 
+            # f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + 
+            f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
+            f"\nN = {stats['n']}"
+        )
         
         fig.text(0.99, 0.90, #.99, 0.85 if '1D' in rte_solver else 0.93,          
                 data_str,
@@ -1286,7 +1328,7 @@ def plot_error_vs_latitude_BOX(RTMs_fluxes, OBS_fluxes):
         rte_solver, color, marker = get_solver_info(RTM_fluxes)
         x = read_flux(OBS_fluxes, REMOVE_STATIONS) # model truth
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
         x, y = across_track_limit(x, y, ACROSS_TRACK_LIMIT)
         x, y, lat_filtered = filter_out_nans_zeros(x, y, lat_list)
         stats = calculate_statistics(x, y)
@@ -1342,13 +1384,13 @@ def plot_error_vs_latitude_BOX(RTMs_fluxes, OBS_fluxes):
         print()
         
         # ---------- Textbox with stats ---------
-        solver_str = r"$\mathbf{{DISORT\,\,\, (1D\,\, RTM)}}$" if "1D" in rte_solver else r"$\mathbf{{MYSTIC\,\,\, (3D\,\, RTM)}}$"
-        solver_str = rte_solver
-        data_str = solver_str + "\n"+ ylabel + f" = {np.nanmean(data):.1f}"
-        if data_idx==0: 
-            data_str += r" $\pm$ " + f"{np.nanstd(data):.1f}" 
-        data_str += r" W/m$^2$" if data_idx!=2 else " %"
-        data_str += f"\nN = {len(data)}"
+        data_str = (
+            r"$\mathbf{" + rte_solver[:2] + r"\,\,\, " + rte_solver[2:] + "}$" + "\n" +
+            f"MBE = {stats['bias']:5.1f}" + r" W/m$^2$" + 
+            # f"\nSTD = {stats['std']:6.1f}" + r" W/m$^2$" + 
+            f"\nRMSE = {stats['rmse']:6.1f}" + r" W/m$^2$"
+            f"\nN = {stats['n']}"
+        )
         
         fig.text(0.995, 0.91, #.99, 0.85 if '1D' in rte_solver else 0.93,          
                 data_str,
@@ -1438,6 +1480,11 @@ def plot_error_vs_latitude_BOX(RTMs_fluxes, OBS_fluxes):
 
 def plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=0):
     title = "Error per Station\n" + ("Surface SW Flux" if WANT_SUR else "TOA SW Flux")
+
+    # # TEST all 19 stations
+    # REMOVE_STATIONS = []
+
+    
     station_names = [
         name for name in sites if name not in REMOVE_STATIONS
     ]
@@ -1463,7 +1510,7 @@ def plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=0):
 
         x = read_flux(OBS_fluxes, REMOVE_STATIONS)
         y = read_flux(RTM_fluxes, REMOVE_STATIONS)
-        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes)
+        x, y, rte_solver = apply_qs(x, y, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, OBS_fluxes, WANT_SUR)
         x, y = across_track_limit(x, y, ACROSS_TRACK_LIMIT)
         x, y, ids = filter_out_nans_zeros(x, y, ids)
 
@@ -1497,6 +1544,15 @@ def plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=0):
                     body.set_alpha(0.5)
 
                 vp["cmedians"].set_color("black")
+                # vp["cmeans"].set_color("black")
+
+                # Print median values 
+                median_value = np.median(values)
+                print(f"Station: {station}, Median Error: {median_value}")
+
+                # # Print mean values
+                # mean_value = np.mean(values)
+                # print(f"Station: {station}, Mean Error: {mean_value}")
 
 
             ax.text(
@@ -1531,6 +1587,7 @@ def plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=0):
     pngfile = "FIGS/Error_per_station_" + zout[:-1] + ".png"
     plt.savefig(pngfile)
     plt.close(fig)
+    print(f"Saved figure to {pngfile}")
 
 
 
@@ -1538,6 +1595,136 @@ def plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=0):
 
 
 
+
+
+
+
+
+
+
+
+
+def plot_surface_vs_toa(WANT_3D, WANT_CMF=False):
+    title   = f"Surface vs TOA \nFlux Differences: RTM - Observations"
+    pngfile = "FIGS/SUR_vs_TOA.png"
+    fig, ax = plt.subplots(2, 1, figsize=(8,15), sharex="col", sharey="col")
+    
+    max_value = 0
+
+    solvers = ["MYSTIC", "DISORT"]
+    for i, solver in enumerate(solvers): 
+        # sur_model = read_flux(f"DATA/SUR_{solver}_overlap.txt", REMOVE_STATIONS)
+        # toa_model = read_flux(f"DATA/TOA_{solver}_overlap.txt", REMOVE_STATIONS)
+        sur_model = read_flux(f"DATA/SUR_{solver}.txt", REMOVE_STATIONS)
+        toa_model = read_flux(f"DATA/TOA_{solver}.txt", REMOVE_STATIONS)
+
+        sur_obs = read_flux("DATA/SUR_Observations_3minMean_QualityFiltered.txt",REMOVE_STATIONS)
+        toa_obs = read_flux("DATA/TOA_Observations.txt", REMOVE_STATIONS)
+
+
+        rte_solver, color, marker = get_solver_info(solver)
+
+        sur_obs, sur_model, rte_solver  = apply_qs(sur_obs, sur_model, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, sur_obs, WANT_SUR=True)
+        sur_obs, sur_model              = across_track_limit(sur_obs, sur_model, ACROSS_TRACK_LIMIT)
+        sur_obs, sur_model              = filter_out_nans_zeros(sur_obs, sur_model)
+
+        toa_obs, toa_model, rte_solver  = apply_qs(toa_obs, toa_model, qs_ACMCOM, qs_BMAFLX, qs_ACMRT, qs_ALL3D, rte_solver, toa_obs, WANT_SUR=False)
+        toa_obs, toa_model              = across_track_limit(toa_obs, toa_model, ACROSS_TRACK_LIMIT)
+        toa_obs, toa_model              = filter_out_nans_zeros(toa_obs, toa_model)
+
+        
+        valid = (
+            np.isfinite(sur_obs) & np.isfinite(sur_model)
+            & np.isfinite(toa_obs) & np.isfinite(toa_model)
+        )
+
+        # sur_obs, sur_model, toa_obs, toa_model = sur_obs[valid], sur_model[valid], toa_obs[valid], toa_model[valid]
+        
+        # Non-valid numbers are replaced with NaN
+        sur_obs = np.where(~valid, np.nan, sur_obs)
+        sur_model = np.where(~valid, np.nan, sur_model)
+        toa_obs = np.where(~valid, np.nan, toa_obs)
+        toa_model = np.where(~valid, np.nan, toa_model)
+       
+        print(f"Initial Length: sur_obs, sur_model, toa_obs, toa_model = {len(sur_obs)}, {len(sur_model)}, {len(toa_obs)}, {len(toa_model)}")
+        print(f"Finish  Length: sur_obs, sur_model, toa_obs, toa_model = {np.sum(valid)}, {np.sum(valid)}, {np.sum(valid)}, {np.sum(valid)}")
+       
+        x = toa_model - toa_obs
+        y = sur_model - sur_obs
+
+        if WANT_CMF:
+            color = "black"
+            CMF_clearsky_limit      = 0.98
+            CFM_heavy_clouds_limit  = 0.4
+
+            filename = "DATA/CMF_MYSTIC_CompDomain_SUR.txt" 
+            cloudiness_data = []
+            with open(filename, 'r') as f:
+                for line in f:
+                    parts = line.split()
+                    cloudiness_data.append([float(parts[0])])
+            cloudiness_data = np.array(cloudiness_data)
+        
+            cmf_values = np.asarray(cloudiness_data[:, 0]) # First column contains the CMF values
+
+
+            # find number of cloud-free points, cloudy points and heavily cloudy points
+            counter_cloud_free=0
+            counter_cloudy=0
+            counter_heavy_clouds=0
+       
+            for cmf, x_val, y_val, is_valid in zip(cmf_values, x, y, valid):
+                if cmf > CMF_clearsky_limit:
+                    scatter1 = ax[i].scatter(x_val, y_val, s=14, alpha=.6, c='blue', marker=marker, label='Cloud-free')
+                    if is_valid:
+                        counter_cloud_free += 1
+                elif cmf < CFM_heavy_clouds_limit:
+                    scatter2 = ax[i].scatter(x_val, y_val, s=14, alpha=.6, c='red', marker=marker, label='Heavily cloudy')
+                    if is_valid:
+                        counter_heavy_clouds += 1
+                else:
+                    scatter3 = ax[i].scatter(x_val, y_val, s=14, alpha=.6, c='green', marker=marker, label='Cloudy')
+                    if is_valid:
+                        counter_cloudy += 1
+            pl_list = [scatter1, scatter3, scatter2]
+
+            pngfile = pngfile[:-4] + "_CMF.png"
+
+            print( f"Number of cloud-free points plotted: {counter_cloud_free}")
+            print( f"Number of cloudy points plotted: {counter_cloudy}")
+            print( f"Number of heavily cloudy points plotted: {counter_heavy_clouds}")
+
+        else:
+            ax[i].scatter(x,y, s=20, color=color, marker=marker, alpha=0.5)
+
+        ax[i].text(0.85, 0.96, f"{rte_solver}", transform=ax[i].transAxes, color=color, fontsize=FONTSIZE)
+        ax[i].text(0.87, 0.92, f"N = {np.sum(valid)}", transform=ax[i].transAxes, color=color, fontsize=INFOSIZE*.8)
+        max_value = max(max_value, np.nanmax(np.abs(toa_model - toa_obs)), np.nanmax(np.abs(sur_model - sur_obs)))
+
+
+        ax[i].axhline(0, color="gray", linewidth=1)
+        ax[i].axvline(0, color="gray", linewidth=1)
+
+
+    
+    # ax[0].set_xlabel(r"TOA Difference [W/m$^2$]")
+    ax[0].legend(handles=pl_list)
+    ax[0].set_ylabel(r"Surface [W/m$^2$]", fontsize=INFOSIZE)
+    ax[1].set_ylabel(r"Surface [W/m$^2$]", fontsize=INFOSIZE)
+    ax[1].set_xlabel(r"TOA [W/m$^2$]", fontsize=INFOSIZE)
+
+
+    for a in ax:
+        style_axes(a, fig)
+        a.set_xlim(-max_value-10, max_value+10)
+        a.set_ylim(-max_value-10, max_value+10)
+
+        
+    fig.suptitle(title, fontsize=FONTSIZE, y = 1)
+
+    fig.tight_layout()
+    plt.savefig(pngfile)
+    plt.close(fig)
 
 
 
@@ -1593,16 +1780,16 @@ if __name__ == "__main__":
 
     WANT_SUR    = True
 
-    WANT_ACMRT  = False 
+    WANT_ACMRT  = False  
         # ref: ACM-RT or Observations
 
-    WANT_CMF = True
+    WANT_CMF = False
         # CMF color mapping scatter plot
 
     
 
    
-    WANT_RTM = 1
+    WANT_RTM = 2
     """
             0: DISORT
             1: MYSTIC
@@ -1615,14 +1802,15 @@ if __name__ == "__main__":
             8: DISORT_overlap & MYSTIC_overlap
     """
 
-    SELECT_PLOT = 0
+    SELECT_PLOT = 2
     """
             0: scatter plot
             1: scatter plot per station
             2: Error vs. across-track 
             3: Error vs. latitude
             4: Error per station
-            5: Write info-file
+            5: SUR vs TOA
+            6: Write info-file
     """
     
 
@@ -1684,7 +1872,11 @@ if __name__ == "__main__":
 
 
     if SELECT_PLOT == 0: 
-        plot_scatter(RTMs_fluxes, OBS_fluxes)
+        if WANT_ACMRT:
+            RTMs_fluxes = [f'DATA/{zout}DISORT.txt']
+
+        WANT_CLOUD_FREE_VALIDATION = True
+        plot_scatter(RTMs_fluxes, OBS_fluxes, WANT_CLOUD_FREE_VALIDATION)
 
     elif SELECT_PLOT == 1: 
         stations = [
@@ -1723,7 +1915,7 @@ if __name__ == "__main__":
          
             # Chose distance bins
             step_bins = 5
-            # step_bins = 10
+            step_bins = 10
 
             # Chose plot type
             WHICH_PLOT = 1
@@ -1732,7 +1924,13 @@ if __name__ == "__main__":
                 # 2: Distribution
 
             plot_across_track_BOX(RTMs_fluxes, OBS_fluxes, data_idx=data_idx, step_bins=step_bins, WHICH_PLOT=WHICH_PLOT)
-            plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=data_idx, step_bins=step_bins)
+
+
+            WANT_TREND = True
+            plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=data_idx, step_bins=step_bins, WANT_TREND=WANT_TREND)
+
+            WANT_TREND = False
+            plot_across_track_scatter(RTMs_fluxes, OBS_fluxes, data_idx=data_idx, step_bins=step_bins, WANT_TREND=WANT_TREND)
         else:
             print("Need to select WANT_SUR")
 
@@ -1741,15 +1939,20 @@ if __name__ == "__main__":
         plot_error_vs_latitude_BOX(RTMs_fluxes, OBS_fluxes)
 
     elif SELECT_PLOT == 4:
-        WHICH_PLOT = 0
+        WHICH_PLOT = 1
             # 0: Box
             # 1: Violin 
         plot_error_per_station(RTMs_fluxes, OBS_fluxes, WHICH_PLOT=WHICH_PLOT)
 
     elif SELECT_PLOT == 5:
+        WANT_3D = True
+        WANT_CMF = True
+        plot_surface_vs_toa(WANT_3D, WANT_CMF)
+
+    elif SELECT_PLOT == 6:
         # property = "SZA"
         # property = "Distance"
-        property = "CMF"
-        # property = "overlapping_TOA_SUR_points"; RTMs_fluxes  =  [f'DATA/TOA_DISORT.txt', f'DATA/TOA_MYSTIC.txt', f'DATA/SUR_DISORT.txt', f'DATA/SUR_MYSTIC.txt']
+        # property = "CMF"
+        property = "overlapping_TOA_SUR_points"; RTMs_fluxes  =  [f'DATA/TOA_DISORT.txt', f'DATA/TOA_MYSTIC.txt', f'DATA/SUR_DISORT.txt', f'DATA/SUR_MYSTIC.txt']
         # property = "QS"
         write_info_to_file(RTMs_fluxes, property=property)

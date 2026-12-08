@@ -94,6 +94,19 @@ def find_track_values(h5_path, MyLat, MyLon):
     else:
         t_dt = None; t_iso = None
 
+
+
+
+
+
+
+
+
+
+
+
+
+
     return {
         "nearest_grid_lat": float(lat[i_across, j_along]),
         "nearest_grid_lon": float(lon[i_across, j_along]),
@@ -118,13 +131,15 @@ def get_overpass_info(out):
 
 if __name__ == "__main__":
 
-    #MyLat = 69.464 
-    #MyLon = 25.502 
-    #h5file = "/xnilu_wrk2/projects/NEVAR/data/EarthCARE_Real/Orbit_06311C_Surface/output/ECA_EXBA_ACM_COM_2B_20250708T132122Z_20250710T081425Z_06311C/ECA_EXBA_ACM_COM_2B_20250708T132122Z_20250710T081425Z_06311C.h5"
+
+    # MyLat = 69.464
+    # MyLon = 25.502
+    # h5file = "/xnilu_wrk2/projects/NEVAR/data/CalVal/SurfaceOverpasses/Karasjok/ECA_EXBA_ACM_COM_2B_20251007T132423Z_20251008T165416Z_07727C/ECA_EXBA_ACM_COM_2B_20251007T132423Z_20251008T165416Z_07727C.h5"
 
     if len(sys.argv) < 4:
         print("Usage: python Find_Overpass_Info.py <h5file> <latitude> <longitude>")
         sys.exit(1)
+
 
     h5file = sys.argv[1]
     MyLat = float(sys.argv[2])
@@ -144,15 +159,15 @@ if __name__ == "__main__":
         f"Results for {h5file}\n"
         f"Input coordinate: ({MyLat:.4f}, {MyLon:.4f})\n"
         f"Nearest grid point: ({out['nearest_grid_lat']:.4f}, {out['nearest_grid_lon']:.4f})\n"
-        f"Distance to target (m): {out['nearest_distance_m']:.1f}\n"
+        # f"Distance to target (m): {out['nearest_distance_m']:.1f}\n"
         f"Across index/value (m): {out['across_index']} / {out['across_track_m']:.1f}\n"
         f"Along  index/value (m): {out['along_index']} / {out['along_track_m']:.1f}\n"
-        f"Time (UTC): {out['time_iso_utc']}\n"
+        # f"Time (UTC): {out['time_iso_utc']}\n"
         #f"Time units: {out['time_units']}\n"
     )
 
     # Print to screen
-    print("\n" + output_text)
+    # print("\n" + output_text)
 
     # Write to file
     # with open("Distance.txt", "w") as f:

@@ -612,6 +612,13 @@ def SetRTM(UVS, ia, iacr, ACM3D=None, AMACD=None, ACMCOM=None, ACMRT=None, BMAFL
     else: 
         irec_surface_pixel = ia 
 
+
+
+
+    if RUN_DISORT_3D_PLOT and RTdimension == '1D':
+        # Use nadir-pixels to reconstruct the surface 2D profile for 1D RTM
+        irec_surface_pixel = ia
+
  
 
     for h,p,T,o3ppv,o2ppv,h2oppv,co2ppv in zip(ACMCOM.height_level[1:,irec_surface_pixel],ACMCOM.pressure_level[1:,irec_surface_pixel],ACMCOM.temperature_level[1:,irec_surface_pixel],\
@@ -1412,7 +1419,7 @@ if __name__ == "__main__":
 
     ##############################################################################################
     WANT_SUR = True         # zout at SUR or TOA
-    WANT_3D  = True        # MYSTIC or DISORT
+    WANT_3D  = False        # MYSTIC or DISORT
                 
     which_buffer = 4
     # 0: MCIPA   1:Test   2: 21x21   3: 41x41   4: sun-dependent buffer
@@ -1523,9 +1530,9 @@ if __name__ == "__main__":
 
 
 
-    # For clear-sky simulations, disable clouds
-    wccloud = False      
-    iccloud = False    
+    # # For clear-sky simulations, disable clouds
+    # wccloud = False      
+    # iccloud = False    
 
 
 
@@ -1598,8 +1605,8 @@ if __name__ == "__main__":
         # if OrbitID != '01690D' or Station != 'Oslo':
         #     continue
 
-        if OrbitID != '06747D' or Station != 'Oslo':
-            continue
+        # if OrbitID != '06747D' or Station != 'Oslo':
+        #     continue
         
 
 
@@ -1607,7 +1614,7 @@ if __name__ == "__main__":
 
         
         RUN_SINGLE_CLOUD    = False
-        RUN_DISORT_3D_PLOT  = False
+        RUN_DISORT_3D_PLOT  = True
         TESTING_OLD_FRAMES  = False
         TESTING_NEW_BUFFER  = False
         TEST_ARVE_CODE_v1   = False
@@ -1629,21 +1636,24 @@ if __name__ == "__main__":
 
         if RUN_DISORT_3D_PLOT:
             RTOutNetcdfPath = './RESULTS_TEST/'  # Folder name for netcdf result files
-            # # ("Iskoras", "00912C"), # 0: obs=150 3d=144 1d=500 (not too cloudy, fun scene)
-            # if OrbitID != '00912C':
+ 
+            # # ("Jan-Mayen", "06437C")
+            # if OrbitID != '06437C':
             #     continue
 
-            # # ("Filefjell", "00928D")
-            # if OrbitID != '00928D':
-            #     continue
-
-            # # ("Hopen", "06296C"),
-            # if OrbitID != '06296C':
-            #     continue
-
+                        # ("Oslo", "12193D"), # CMF=0.93, obs=600, 3d=650, 1d=550         -> simulate this 1D!!
+                        # ("Tromsø", "11415C"), # CMF=0.95, obs=630, 3d=570, 1d=490       -> simulate this 1D!
+                        # ("Juvvasshøe", "05549D"), # CMF=0.97, obs=650, 3d=680, 1d=700   -> simulate this 1D!!
+                        # ("Juvvasshøe", "06327D"), # CMF=0.93, obs=550, 3d=400, 1d=670   -> simulate this 1D!!
+                        # ("Juvvasshøe", "12162D"), # CMF=0.98, obs=650, 3d=550, 1d=500   -> simulate this 1D!!
             
-            # ("Jan-Mayen", "06437C")
-            if OrbitID != '06437C':
+
+
+            FRAME_TEST_LIST = [("Oslo", "12193D"), ("Tromsø", "11415C"), ("Juvvasshøe", "05549D"), ("Juvvasshøe", "06327D"), ("Juvvasshøe", "12162D")]
+            FRAME_TEST_LIST = FRAME_TEST_LIST[4]
+
+            Station_TEST, OrbitID_TEST = FRAME_TEST_LIST
+            if OrbitID != OrbitID_TEST or Station != Station_TEST:
                 continue
 
 
@@ -1854,9 +1864,8 @@ if __name__ == "__main__":
         # Might take for DISORT:
         # ialongs = np.arrange(ial-5, ial+5, 1) to average over 11 points as MYSTIC!
         #########################
-        if RUN_DISORT_3D_PLOT or (RUN_SINGLE_CLOUD and not WANT_3D):
-            N_pixels = 60
-            N_pixels = 40
+        if RUN_DISORT_3D_PLOT:
+            N_pixels = 350 # 40, 60
             ialongs = np.arange(ial - N_pixels, ial + N_pixels + 1, 1)
 
 
